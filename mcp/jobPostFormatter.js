@@ -1,4 +1,4 @@
-// Builds a WhatsApp-ready job post (uses WhatsApp *bold* markup).
+// Builds shareable job posts for WhatsApp (*bold*) and Telegram (HTML).
 
 const SITE_URL = (process.env.SITE_URL || "https://dailyjobopenings.online").replace(/\/+$/, "");
 
@@ -36,12 +36,20 @@ const list = (arr) => {
   return items.length ? items.join(", ") : null;
 };
 
+const escapeHtml = (v) =>
+  String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 /**
- * @param {object} job          saved Job document (or plain object)
- * @param {string} [displayName] company name as typed (Company model stores it lowercased)
+ * Builds the job post text.
+ * @param {object} job            saved Job document (or plain object)
+ * @param {string} [displayName]  company name as typed (Company model stores it lowercased)
+ * @param {"whatsapp"|"telegram"} [style]  whatsapp = *bold* markup, telegram = HTML parse_mode
  */
-function buildWhatsAppMessage(job, displayName) {
+function buildJobPost(job, displayName, style = "whatsapp") {
   const company = displayName || titleCase(job.companyName || "");
+  const tg = style === "telegram";
+  const bold = (t) => (tg ? `<b>${escapeHtml(t)}</b>` : `*${t}*`);
+  const plain = (t) => (tg ? escapeHtml(t) : String(t));
 
   const rows = [
     ["💼 Role", job.jobTitle],
@@ -58,14 +66,16 @@ function buildWhatsAppMessage(job, displayName) {
   ].filter(([, v]) => v);
 
   return [
-    `🚀 *${company} is Hiring!*`,
+    `🚀 ${bold(`${company} is Hiring!`)}`,
     "",
-    ...rows.map(([k, v]) => `*${k}:* ${v}`),
+    ...rows.map(([k, v]) => `${bold(`${k}:`)} ${plain(v)}`),
     "",
-    `👉 *Apply Here:* ${jobUrl(job.slug)}`,
+    `👉 ${bold("Apply Here:")} ${plain(jobUrl(job.slug))}`,
     "",
     "📢 Share with your friends who are looking for jobs!",
   ].join("\n");
 }
 
-module.exports = { buildWhatsAppMessage, jobUrl, titleCase };
+const buildWhatsAppMessage = (job, displayName) => buildJobPost(job, displayName, "whatsapp");
+
+module.exports = { buildJobPost, buildWhatsAppMessage, jobUrl, titleCase };

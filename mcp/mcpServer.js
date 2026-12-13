@@ -15,7 +15,8 @@ const Admin = require("../models/admin");
 const { findOrCreateCompany } = require("../services/companyService");
 const { checkDuplicateJob } = require("../services/duplicateCheckService");
 const { sendJobAlerts } = require("../controllers/jobController");
-const { buildWhatsAppMessage, jobUrl } = require("./whatsappFormatter");
+const { buildWhatsAppMessage, jobUrl } = require("./jobPostFormatter");
+const { announceJob, describeResults } = require("../services/channelService");
 
 /* ---------------- auth ---------------- */
 
@@ -119,6 +120,10 @@ const jobInput = {
     .boolean()
     .optional()
     .describe("Post even if a similar job was posted in the last 15 days. Only set after the user confirms."),
+  shareToChannels: z
+    .boolean()
+    .optional()
+    .describe("Auto-post to the Telegram channel. Default true; set false only if the user asks not to."),
 };
 
 /* ---------------- server factory ---------------- */
@@ -141,11 +146,12 @@ function buildServer() {
       description:
         "Publish a job to dailyjobopenings.online from a job description. Extract fields from the JD; only " +
         "companyName, jobTitle, location, jobDescription and jobLink are required. Automatically checks for " +
-        "duplicates first. Returns the live job URL and a ready-to-copy WhatsApp message.",
+        "duplicates first, then auto-posts ACTIVE jobs to the Telegram channel. Returns the live job URL, " +
+        "channel results and a ready-to-copy WhatsApp message.",
       inputSchema: jobInput,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ force, ...data }) => {
+    async ({ force, shareToChannels = true, ...data }) => {
       try {
         if (!force) {
           const dupes = await checkDuplicateJob(data);
@@ -186,8 +192,13 @@ function buildServer() {
 
         sendJobAlerts(job).catch((e) => console.error("MCP job alert error:", e.message));
 
+        const channels = shareToChannels
+          ? describeResults(await announceJob(job, data.companyName))
+          : "channels: skipped (shareToChannels: false)";
+
         return text(
           `✅ Job posted (${job.status}): ${jobUrl(job.slug)}\nJob ID: ${job._id}\n\n` +
+            `Channel posting:\n${channels}\n\n` +
             "WhatsApp message (show this to the user in a code block):\n\n" +
             buildWhatsAppMessage(job, data.companyName)
         );
@@ -232,6 +243,24 @@ function buildServer() {
       const job = await Job.findOne({ slug }).lean();
       if (!job) return errorText(`No job found with slug "${slug}".`);
       return text(buildWhatsAppMessage(job));
+    }
+  );
+
+  server.registerTool(
+    "share_job_to_channels",
+    {
+      title: "Share a job to channels",
+      description:
+        "Post an already-published job to the Telegram channel, by slug or job URL. Use to retry a failed " +
+        "channel post or to share a job that was not auto-shared. Do not call for a job that was just shared.",
+      inputSchema: { slugOrUrl: z.string().describe("Job slug or full job URL") },
+      annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ slugOrUrl }) => {
+      const slug = slugOrUrl.trim().replace(/\/+$/, "").split("/").pop();
+      const job = await Job.findOne({ slug }).lean();
+      if (!job) return errorText(`No job found with slug "${slug}".`);
+      return text(describeResults(await announceJob(job)));
     }
   );
 
