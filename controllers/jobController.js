@@ -5,6 +5,7 @@ const sendEmail = require("../utils/sendemail");
 const asyncHandler = require("../utils/asyncHandler");
 const redis = require("../utils/redisClient");
 const { findOrCreateCompany } = require("../services/companyService");
+const { announceJob } = require("../services/channelService");
 
 // CREATE JOB
 const createJob = asyncHandler(async (req, res) => {
@@ -57,6 +58,9 @@ const createJob = asyncHandler(async (req, res) => {
     const savedJob = await job.save();
 
     await sendJobAlerts(savedJob);
+
+    // Auto-post to Telegram etc. (fire-and-forget, never blocks the response)
+    announceJob(savedJob, req.body.companyName).catch(() => {});
 
     res.status(201).json({
       success: true,
