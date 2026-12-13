@@ -224,6 +224,18 @@ const apiLimiter = rateLimit({
 app.use("/api", apiLimiter);
 
 /* =========================================
+   ✅ MCP SERVER (Claude / ChatGPT connector)
+   Mounted before CORS + 10kb body parser:
+   LLM clients call server-to-server and JDs can be long.
+========================================= */
+
+app.use(
+  "/mcp",
+  rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }),
+  require("./mcp/mcpServer")
+);
+
+/* =========================================
    ✅ CORS CONFIGURATION
 ========================================= */
 
