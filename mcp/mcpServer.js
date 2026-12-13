@@ -190,7 +190,11 @@ function buildServer() {
           postedDate: new Date(),
         }).save();
 
-        sendJobAlerts(job).catch((e) => console.error("MCP job alert error:", e.message));
+        // sendJobAlerts is wrapped in asyncHandler, which returns undefined (not a promise),
+        // so wrap it to get a promise; alert failures must never fail the post.
+        Promise.resolve()
+          .then(() => sendJobAlerts(job))
+          .catch((e) => console.error("MCP job alert error:", e.message));
 
         const channels = shareToChannels
           ? describeResults(await announceJob(job, data.companyName))

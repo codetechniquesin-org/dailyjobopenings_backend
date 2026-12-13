@@ -4,6 +4,7 @@ const JobAlert = require("../models/jobalert");
 const sendEmail = require("../utils/sendemail");
 const asyncHandler = require("../utils/asyncHandler");
 const redis = require("../utils/redisClient");
+const logger = require("../utils/logger");
 const { findOrCreateCompany } = require("../services/companyService");
 const { announceJob } = require("../services/channelService");
 
