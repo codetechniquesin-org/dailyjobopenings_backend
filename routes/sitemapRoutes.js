@@ -71,6 +71,26 @@ router.get("/sitemap.xml", async (req, res) => {
         changefreq: "daily",
         priority: 0.8,
       },
+      {
+        url: "/guides",
+        changefreq: "weekly",
+        priority: 0.8,
+      },
+      // Career guides (frontend: src/content/guides.js) — keep this list in sync.
+      ...[
+        "how-to-spot-fake-job-offers",
+        "fresher-resume-guide",
+        "off-campus-placement-guide",
+        "walk-in-interview-checklist",
+        "aptitude-test-preparation-plan",
+        "hr-interview-questions-for-freshers",
+        "understanding-ctc-and-in-hand-salary",
+        "how-to-read-a-government-job-notification",
+      ].map((slug) => ({
+        url: `/guides/${slug}`,
+        changefreq: "monthly",
+        priority: 0.8,
+      })),
     ];
 
     staticPages.forEach((page) => sitemap.write(page));
@@ -79,7 +99,16 @@ router.get("/sitemap.xml", async (req, res) => {
     // JOB PAGES
     // ─────────────────────────────
 
-const jobs = await Job.find({}, "slug updatedAt");
+// Only live jobs: the same rules getJobBySlug uses to answer "expired"/"closed".
+// Listing expired URLs sends Google (and the AdSense reviewer) to empty pages.
+const now = new Date();
+const jobs = await Job.find(
+  {
+    status: { $nin: ["EXPIRED", "CLOSED", "DRAFT", "expired", "closed", "draft"] },
+    $or: [{ expiryDate: null }, { expiryDate: { $gte: now } }],
+  },
+  "slug updatedAt"
+);
 
 const uniqueJobs = Array.from(
   new Map(jobs.map(job => [job.slug, job])).values()
@@ -98,7 +127,7 @@ const uniqueJobs = Array.from(
     // WALKIN PAGES
     // ─────────────────────────────
 
-    const walkins = await Walkin.find({}, "walkinslug updatedAt");
+    const walkins = await Walkin.find({ isActive: true }, "walkinslug updatedAt");
 
     const uniqueWalkins = Array.from(
       new Map(walkins.map(walkin => [walkin.walkinslug, walkin])).values()
@@ -117,7 +146,7 @@ const uniqueJobs = Array.from(
     // EXAM PAGES
     // ─────────────────────────────
 
-    const exams = await Exam.find({}, "slug updatedAt");
+    const exams = await Exam.find({ isActive: { $ne: false } }, "slug updatedAt");
 
     const uniqueExams = Array.from(
       new Map(exams.map(exam => [exam.slug, exam])).values()

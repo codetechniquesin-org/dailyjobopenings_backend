@@ -9,6 +9,7 @@ router.get("/robots.txt", (req, res) => {
   res.send(
 `User-agent: *
 Allow: /
+Disallow: /admin/
 
 Sitemap: https://dailyjobopenings.online/sitemap.xml`
   );
